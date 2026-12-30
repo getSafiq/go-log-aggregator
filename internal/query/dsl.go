@@ -55,6 +55,32 @@ func (t TermExpr) RequiredTerms() []string {
 	return Tokenize(t.Term)
 }
 
+// PrefixExpr matches the start of a token, including when a boolean expression
+// cannot be narrowed down using the index (for example, NOT time*).
+type PrefixExpr struct{ Prefix string }
+
+func (p PrefixExpr) Eval(e model.LogEntry) bool {
+	matches := func(text string) bool {
+		for _, token := range Tokenize(text) {
+			if strings.HasPrefix(token, p.Prefix) {
+				return true
+			}
+		}
+		return false
+	}
+	if matches(e.Message) {
+		return true
+	}
+	for _, v := range e.Fields {
+		if matches(v) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p PrefixExpr) RequiredTerms() []string { return []string{p.Prefix + "*"} }
+
 type PhraseExpr struct{ Phrase string }
 
 func (p PhraseExpr) Eval(e model.LogEntry) bool {
@@ -121,7 +147,7 @@ type token struct {
 }
 
 // Parse compiles a query DSL string into an executable Expr AST.
-// Supports AND, OR, NOT, parentheses, quoted phrases, and key:value field filters.
+// Supports AND, OR, NOT, parentheses, quoted phrases, prefix terms, and key:value field filters.
 func Parse(input string) (Expr, error) {
 	trimmed := strings.TrimSpace(input)
 	if trimmed == "" || trimmed == "*" {
@@ -284,6 +310,12 @@ func (p *parser) parsePrimary() (Expr, error) {
 	case tokField:
 		return FieldExpr{Field: t.field, Value: t.val}, nil
 	case tokWord:
+		if prefix, ok := strings.CutSuffix(t.val, "*"); ok {
+			tokens := Tokenize(prefix)
+			if len(tokens) == 1 && tokens[0] == strings.ToLower(prefix) {
+				return PrefixExpr{Prefix: tokens[0]}, nil
+			}
+		}
 		return TermExpr{Term: t.val}, nil
 	default:
 		return nil, fmt.Errorf("unexpected token %q", t.val)

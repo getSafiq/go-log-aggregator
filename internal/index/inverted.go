@@ -1,7 +1,9 @@
 package index
 
 import (
+	"maps"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -156,6 +158,22 @@ func (idx *InvertedIndex) Stats() Stats {
 	}
 }
 
+// A required prefix is the union of its matching posting lists. Use a fresh
+// set so overlapping matches count once without modifying the exact lists.
+func (idx *InvertedIndex) postingsFor(term string) map[uint64]struct{} {
+	prefix, wildcard := strings.CutSuffix(term, "*")
+	if !wildcard {
+		return idx.postings[term]
+	}
+	ids := make(map[uint64]struct{})
+	for token, postings := range idx.postings {
+		if strings.HasPrefix(token, prefix) {
+			maps.Copy(ids, postings)
+		}
+	}
+	return ids
+}
+
 func (idx *InvertedIndex) candidateIDs(requiredTerms []string) []uint64 {
 	if len(requiredTerms) == 0 {
 		ids := make([]uint64, len(idx.order))
@@ -166,8 +184,8 @@ func (idx *InvertedIndex) candidateIDs(requiredTerms []string) []uint64 {
 	// Intersect posting lists starting from the smallest posting list.
 	var sets []map[uint64]struct{}
 	for _, term := range requiredTerms {
-		s, ok := idx.postings[term]
-		if !ok {
+		s := idx.postingsFor(term)
+		if len(s) == 0 {
 			return nil
 		}
 		sets = append(sets, s)

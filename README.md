@@ -31,7 +31,7 @@ A concurrent, zero-dependency log ingestion and full-text search service in Go f
   - **HTTP (`POST /api/v1/logs`)**: Accepts single JSON objects, JSON arrays, or NDJSON batches.
 - **Concurrent Worker Pool**: Configurable worker count and channel buffer with graceful drain on `SIGINT`/`SIGTERM`.
 - **Inverted Index**: Tokenized full-text posting lists with smallest-set-first intersection and facet counts (`by_level`, `by_service`).
-- **Query DSL**: Supports `AND`, `OR`, `NOT`, parentheses, `"exact phrases"`, and `key:value` field filters.
+- **Query DSL**: Supports `AND`, `OR`, `NOT`, parentheses, `"exact phrases"`, prefix terms like `time*`, and `key:value` field filters.
 
 ## Architecture
 
@@ -85,6 +85,12 @@ curl -s --get --data-urlencode 'q=level:error AND (service:payments OR service:a
 # Inspect index and worker pool stats
 curl -s http://localhost:8080/api/v1/stats
 ```
+
+A trailing `*` on a bare token matches its prefix, ignoring case. For
+example, `time* AND slow` finds `slow timeout` or `slow timer` but not
+`slow uptime`. Prefixes search messages and custom field values. Quoted
+phrases and `key:value` filters keep their existing meaning, and a query
+of just `*` still matches every entry.
 
 ## Configuration
 

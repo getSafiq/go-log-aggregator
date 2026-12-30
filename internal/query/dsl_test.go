@@ -52,3 +52,32 @@ func TestQueryDSLSyntaxErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefixTerms(t *testing.T) {
+	entry := model.LogEntry{
+		Message: "slow TIMEOUT; timer expired",
+		Fields:  map[string]string{"component": "AuthServer"},
+	}
+	for _, tc := range []struct {
+		input string
+		want  bool
+	}{
+		{"Time*", true},
+		{"timeout*", true},
+		{"ime*", false},
+		{"auth* NOT retry*", true},
+		{"retry* OR auth*", true},
+		{"NOT auth*", false},
+		{"*", true},
+		{`"time*"`, false},
+		{"field.component:auth*", false},
+	} {
+		expr, err := Parse(tc.input)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", tc.input, err)
+		}
+		if got := expr.Eval(entry); got != tc.want {
+			t.Errorf("Eval(%q) = %v, want %v", tc.input, got, tc.want)
+		}
+	}
+}
